@@ -1,0 +1,22 @@
+{
+  "labels": [
+    "trafik",
+    "siren",
+    "korna",
+    "insaat",
+    "insan",
+    "cam_kirilmasi"
+  ],
+  "display_tr": [
+    "Trafik",
+    "Siren",
+    "Korna",
+    "İnşaat",
+    "İnsan",
+    "Cam kırılması"
+  ],
+  "critical": [
+    "siren",
+    "cam_kirilmasi"
+  ]
+}

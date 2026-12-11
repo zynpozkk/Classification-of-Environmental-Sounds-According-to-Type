@@ -1,0 +1,20 @@
+{
+  "UrbanSound8K": {
+    "engine_idling": "trafik",
+    "siren": "siren",
+    "car_horn": "korna",
+    "jackhammer": "insaat",
+    "drilling": "insaat",
+    "children_playing": "insan"
+  },
+  "ESC-50": {
+    "engine": "trafik",
+    "siren": "siren",
+    "car_horn": "korna",
+    "laughing": "insan",
+    "coughing": "insan",
+    "crying_baby": "insan",
+    "sneezing": "insan",
+    "glass_breaking": "cam_kirilmasi"
+  }
+}
