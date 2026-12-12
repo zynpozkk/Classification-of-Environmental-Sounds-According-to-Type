@@ -1,0 +1,6 @@
+# Eğitim ve değerlendirme betikleri için (Colab'da çoğu hazır gelir)
+numpy
+scikit-learn
+tensorflow>=2.20
+matplotlib
+librosa==0.10.2.post1
