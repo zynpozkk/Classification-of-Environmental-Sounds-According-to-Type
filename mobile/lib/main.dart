@@ -1,18 +1,21 @@
 import 'package:flutter/material.dart';
+import 'theme/app_theme.dart';
 import 'screens/home_screen.dart';
 
 void main() {
-  runApp(const EnvironmentalSoundClassifierApp());
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const SonoraApp());
 }
 
-class EnvironmentalSoundClassifierApp extends StatelessWidget {
-  const EnvironmentalSoundClassifierApp({super.key});
+class SonoraApp extends StatelessWidget {
+  const SonoraApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Environmental Sound Classifier',
-      theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
+      title: 'SONORA',
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.dark,
       home: const HomeScreen(),
     );
   }
