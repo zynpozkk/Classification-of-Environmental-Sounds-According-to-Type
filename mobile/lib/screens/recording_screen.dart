@@ -4,6 +4,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../services/audio_service.dart';
+import '../services/api_service.dart';
+import 'result_screen.dart';
+import '../services/history_service.dart';
 
 enum CaptureState { idle, recording, complete }
 
@@ -50,68 +53,93 @@ class _RecordingScreenState extends State<RecordingScreen>
   void dispose() {
     _timer?.cancel();
     _pulseController.dispose();
+    _audioService.dispose();
     super.dispose();
   }
 
-  
-Future<void> _startPreview() async {
-  if (_isBusy || _captureState == CaptureState.recording) {
-    return;
-  }
 
-  _isBusy = true;
-  _timer?.cancel();
-
-  try {
-    await _audioService.startRecording();
-
-    if (!mounted) {
-      await _audioService.cancelRecording();
+  Future<void> _startPreview() async {
+    if (_isBusy || _captureState == CaptureState.recording) {
       return;
     }
 
-    setState(() {
-      _captureState = CaptureState.recording;
-      _elapsedMilliseconds = 0;
-      _recordedAudioPath = null;
-    });
+    _isBusy = true;
+    _timer?.cancel();
 
-    _timer = Timer.periodic(
-      const Duration(milliseconds: 100),
-      (timer) {
-        if (!mounted) {
-          timer.cancel();
-          return;
-        }
+    try {
+      await _audioService.startRecording();
 
-        final next = _elapsedMilliseconds + 100;
+      if (!mounted) {
+        await _audioService.cancelRecording();
+        return;
+      }
 
-        if (next >= sampleDuration.inMilliseconds) {
-          timer.cancel();
-          setState(() {
-            _elapsedMilliseconds = sampleDuration.inMilliseconds;
-          });
-          _stopPreview();
-        } else {
-          setState(() {
-            _elapsedMilliseconds = next;
-          });
-        }
-      },
-    );
-  } catch (error) {
-    if (!mounted) return;
+      setState(() {
+        _captureState = CaptureState.recording;
+        _elapsedMilliseconds = 0;
+        _recordedAudioPath = null;
+      });
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Recording failed: $error'),
-      ),
-    );
-  } finally {
-    _isBusy = false;
+      _timer = Timer.periodic(
+        const Duration(milliseconds: 100),
+        (timer) {
+          if (!mounted) {
+            timer.cancel();
+            return;
+          }
+
+          final next = _elapsedMilliseconds + 100;
+
+          if (next >= sampleDuration.inMilliseconds) {
+            timer.cancel();
+            setState(() {
+              _elapsedMilliseconds = sampleDuration.inMilliseconds;
+            });
+            _stopPreview();
+          } else {
+            setState(() {
+              _elapsedMilliseconds = next;
+            });
+          }
+        },
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Recording failed: $error'),
+        ),
+      );
+    } finally {
+      _isBusy = false;
+    }
   }
-}
 
+
+  Future<void> _goBack() async {
+    if (_isBusy) return;
+
+    // Stop microphone capture before leaving the recording screen.
+    if (_captureState == CaptureState.recording) {
+      _timer?.cancel();
+      _isBusy = true;
+      try {
+        await _audioService.cancelRecording();
+      } catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not cancel recording: $error')),
+        );
+        return;
+      } finally {
+        _isBusy = false;
+      }
+    }
+
+    if (!mounted) return;
+    Navigator.of(context).pop();
+  }
 
   void _resetPreview() {
     _timer?.cancel();
@@ -119,85 +147,129 @@ Future<void> _startPreview() async {
     setState(() {
       _elapsedMilliseconds = 0;
       _captureState = CaptureState.idle;
-    });
-  }
-
-  
-Future<void> _stopPreview() async {
-  if (_isBusy || _captureState != CaptureState.recording) {
-    return;
-  }
-
-  _isBusy = true;
-  _timer?.cancel();
-
-  try {
-    final path = await _audioService.stopRecording();
-
-    if (!mounted) return;
-
-    setState(() {
-      _recordedAudioPath = path;
-      _captureState = CaptureState.complete;
-    });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Audio recorded successfully!'),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
-  } catch (error) {
-    if (!mounted) return;
-
-    setState(() {
       _recordedAudioPath = null;
-      _captureState = CaptureState.idle;
-      _elapsedMilliseconds = 0;
     });
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Could not save recording: $error'),
-      ),
-    );
-  } finally {
-    _isBusy = false;
   }
-}
 
 
-  void _showIntegrationMessage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          'This is a design preview. Actual WAV recording '
-          'and AI analysis will be connected next.',
+  Future<void> _stopPreview() async {
+    if (_isBusy || _captureState != CaptureState.recording) {
+      return;
+    }
+
+    _isBusy = true;
+    _timer?.cancel();
+
+    try {
+      final path = await _audioService.stopRecording();
+
+      if (!mounted) return;
+
+      setState(() {
+        _recordedAudioPath = path;
+        _captureState = CaptureState.complete;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Audio recorded successfully!'),
+          behavior: SnackBarBehavior.floating,
         ),
-        behavior: SnackBarBehavior.floating,
-      ),
-    );
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      setState(() {
+        _recordedAudioPath = null;
+        _captureState = CaptureState.idle;
+        _elapsedMilliseconds = 0;
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not save recording: $error'),
+        ),
+      );
+    } finally {
+      _isBusy = false;
+    }
   }
+
+
+
+  Future<void> _showIntegrationMessage() async {
+    final path = _recordedAudioPath;
+
+    if (path == null || _isBusy) {
+      return;
+    }
+
+    setState(() => _isBusy = true);
+
+    try {
+      final prediction = await ApiService().predict(path);
+
+      if (!mounted) return;
+
+      // Save only the result, not the recorded audio.
+      try {
+        await HistoryService().savePrediction(
+          prediction,
+          source: 'microphone',
+        );
+      } catch (error) {
+        debugPrint('SONORA: Could not save recording history: $error');
+      }
+
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ResultScreen(
+            prediction: prediction,
+            fromRecording: true,
+          ),
+        ),
+      );
+
+      if (mounted) {
+        _resetPreview();
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Analysis error: $error'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isBusy = false);
+      }
+    }
+  }
+
 
   String get _statusText {
     switch (_captureState) {
       case CaptureState.idle:
-        return 'Ready to capture';
+        return 'Ready to record';
       case CaptureState.recording:
-        return 'Preview in progress';
+        return 'Recording your sound';
       case CaptureState.complete:
-        return 'Capture preview complete';
+        return 'Recording complete';
     }
   }
 
   String get _description {
     switch (_captureState) {
       case CaptureState.idle:
-        return 'Tap the microphone to preview a four-second capture.';
+        return 'Tap the microphone to capture four seconds of audio.';
       case CaptureState.recording:
-        return 'Watch the countdown and animated sound waves.';
+        return 'Stay close to the sound you want SONORA to recognize.';
       case CaptureState.complete:
-        return 'The visual flow is ready for real audio integration.';
+        return 'Your WAV audio is ready for AI analysis.';
     }
   }
 
@@ -212,7 +284,7 @@ Future<void> _stopPreview() async {
         leading: IconButton(
           tooltip: 'Back',
           icon: const Icon(Icons.arrow_back_ios_new_rounded),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: _isBusy ? null : _goBack,
         ),
         title: const Text(
           'Sound capture',
@@ -223,7 +295,8 @@ Future<void> _stopPreview() async {
         ),
         centerTitle: true,
       ),
-      body: SafeArea(
+      body: AuroraBackdrop(
+        child: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
@@ -269,13 +342,18 @@ Future<void> _stopPreview() async {
                 Container(
                   padding: const EdgeInsets.fromLTRB(18, 22, 18, 30),
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    gradient: AppGradients.panel,
                     borderRadius: BorderRadius.circular(30),
                     border: Border.all(
-                      color: AppColors.lavender.withValues(
-                        alpha: 0.18,
-                      ),
+                      color: AppColors.lavender.withValues(alpha: 0.38),
                     ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppColors.lavender.withValues(alpha: 0.11),
+                        blurRadius: 35,
+                        offset: const Offset(0, 15),
+                      ),
+                    ],
                   ),
                   child: Column(
                     children: [
@@ -461,7 +539,7 @@ Future<void> _stopPreview() async {
                     SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        'UI preview · No audio is being recorded',
+                        'Your recording is processed only when you choose to analyze it',
                         style: TextStyle(
                           color: AppColors.muted,
                           fontSize: 11,
@@ -474,6 +552,7 @@ Future<void> _stopPreview() async {
             ),
           ),
         ),
+      ),
       ),
     );
   }

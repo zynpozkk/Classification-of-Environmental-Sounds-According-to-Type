@@ -1,4 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Internet access for FastAPI -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Microphone access for audio recording -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application
         android:label="environmental_sound_app"
         android:name="${applicationName}"

@@ -3,6 +3,12 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import 'recording_screen.dart';
+import 'package:file_picker/file_picker.dart';
+import '../services/api_service.dart';
+import 'result_screen.dart';
+import 'history_screen.dart';
+import '../services/history_service.dart';
+
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -14,6 +20,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _waveController;
+  bool _isUploading = false;
 
   @override
   void initState() {
@@ -29,13 +36,70 @@ class _HomeScreenState extends State<HomeScreen>
     _waveController.dispose();
     super.dispose();
   }
+  
+  Future<void> _uploadAudio() async {
+    if (_isUploading) return;
 
-  void _showComingSoon(String feature) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$feature will be connected in the next step.'),
-        backgroundColor: AppColors.surfaceLight,
-        behavior: SnackBarBehavior.floating,
+    try {
+      
+      final file = await FilePicker.pickFile(
+        type: FileType.custom,
+        allowedExtensions: ['wav'],
+      );
+
+      if (file == null) return;
+
+      if (!mounted) return;
+      setState(() => _isUploading = true);
+
+      final bytes = await file.readAsBytes();
+
+      if (bytes.isEmpty) {
+        throw Exception('Could not read the selected audio file.');
+      }
+
+      final prediction = await ApiService().predictBytes(
+        bytes,
+        filename: file.name,
+      );
+
+      if (!mounted) return;
+
+      // Store prediction details, but never store the WAV itself.
+      // A storage error must not hide a valid AI result.
+      try {
+        await HistoryService().savePrediction(prediction, source: 'upload');
+      } catch (error) {
+        debugPrint('SONORA: Could not save upload history: $error');
+      }
+
+      if (!mounted) return;
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => ResultScreen(prediction: prediction),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Upload failed: $error'),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isUploading = false);
+      }
+    }
+  }
+
+
+  void _openHistory() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => const HistoryScreen(),
       ),
     );
   }
@@ -44,7 +108,8 @@ class _HomeScreenState extends State<HomeScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: SafeArea(
+      body: AuroraBackdrop(
+        child: SafeArea(
         child: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 560),
@@ -81,6 +146,7 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
       ),
+      ),
     );
   }
 
@@ -91,8 +157,17 @@ class _HomeScreenState extends State<HomeScreen>
           width: 44,
           height: 44,
           decoration: BoxDecoration(
-            color: AppColors.surfaceLight,
+            gradient: AppGradients.logo,
             borderRadius: BorderRadius.circular(15),
+            border: Border.all(
+              color: AppColors.lavender.withValues(alpha: 0.28),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.lavender.withValues(alpha: 0.13),
+                blurRadius: 24,
+              ),
+            ],
           ),
           child: const Icon(
             Icons.graphic_eq_rounded,
@@ -113,7 +188,7 @@ class _HomeScreenState extends State<HomeScreen>
         const Spacer(),
         IconButton(
           tooltip: 'Prediction history',
-          onPressed: () => _showComingSoon('History'),
+          onPressed: _openHistory,
           icon: const Icon(
             Icons.history_rounded,
             color: AppColors.white,
@@ -138,8 +213,16 @@ class _HomeScreenState extends State<HomeScreen>
           ),
         ),
         const SizedBox(height: 14),
-        const Text(
-          'Every sound\ntells a story.',
+        const Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: 'Every sound\n'),
+              TextSpan(
+                text: 'tells a story.',
+                style: TextStyle(color: AppColors.lavender),
+              ),
+            ],
+          ),
           style: TextStyle(
             color: AppColors.white,
             fontSize: 37,
@@ -166,11 +249,18 @@ class _HomeScreenState extends State<HomeScreen>
     return Container(
       padding: const EdgeInsets.fromLTRB(20, 26, 20, 28),
       decoration: BoxDecoration(
-        color: AppColors.surface,
+        gradient: AppGradients.panel,
         borderRadius: BorderRadius.circular(30),
         border: Border.all(
-          color: AppColors.lavender.withValues(alpha: 0.18),
+          color: AppColors.lavender.withValues(alpha: 0.38),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.lavender.withValues(alpha: 0.11),
+            blurRadius: 38,
+            offset: const Offset(0, 16),
+          ),
+        ],
       ),
       child: Column(
         children: [
@@ -226,9 +316,16 @@ class _HomeScreenState extends State<HomeScreen>
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               border: Border.all(
-                color: AppColors.mint.withValues(alpha: 0.25),
+                color: AppColors.mint.withValues(alpha: 0.52),
                 width: 2,
               ),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.mint.withValues(alpha: 0.25),
+                  blurRadius: 31,
+                  spreadRadius: 2,
+                ),
+              ],
             ),
             child: Material(
               color: AppColors.mint,
@@ -285,9 +382,9 @@ class _HomeScreenState extends State<HomeScreen>
         Expanded(
           child: _ActionCard(
             icon: Icons.upload_file_rounded,
-            label: 'Upload audio',
+            label: _isUploading ? 'Analyzing...' : 'Upload audio',
             color: AppColors.mint,
-            onTap: () => _showComingSoon('Audio upload'),
+            onTap: _uploadAudio,
           ),
         ),
         const SizedBox(width: 12),
@@ -296,7 +393,7 @@ class _HomeScreenState extends State<HomeScreen>
             icon: Icons.history_rounded,
             label: 'History',
             color: AppColors.lavender,
-            onTap: () => _showComingSoon('History'),
+            onTap: _openHistory,
           ),
         ),
       ],
@@ -342,10 +439,10 @@ class _HomeScreenState extends State<HomeScreen>
                 final item = categories[index];
                 return Container(
                   decoration: BoxDecoration(
-                    color: AppColors.surface,
+                    gradient: AppGradients.panel,
                     borderRadius: BorderRadius.circular(19),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.05),
+                      color: AppColors.lavender.withValues(alpha: 0.14),
                     ),
                   ),
                   child: Column(
@@ -403,32 +500,46 @@ class _ActionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: AppColors.surfaceLight,
+      color: Colors.transparent,
       borderRadius: BorderRadius.circular(19),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(19),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            vertical: 19,
-            horizontal: 12,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              color.withValues(alpha: 0.23),
+              AppColors.surfaceLight,
+            ],
           ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(icon, color: color, size: 21),
-              const SizedBox(width: 9),
-              Flexible(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    color: AppColors.white,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+          borderRadius: BorderRadius.circular(19),
+          border: Border.all(color: color.withValues(alpha: 0.37)),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(19),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              vertical: 19,
+              horizontal: 12,
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, color: color, size: 21),
+                const SizedBox(width: 9),
+                Flexible(
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: AppColors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

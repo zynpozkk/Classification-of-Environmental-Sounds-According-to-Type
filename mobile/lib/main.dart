@@ -1,6 +1,9 @@
+
 import 'package:flutter/material.dart';
+
 import 'theme/app_theme.dart';
 import 'screens/home_screen.dart';
+import 'screens/recording_screen.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,6 +20,9 @@ class SonoraApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.dark,
       home: const HomeScreen(),
+      routes: {
+        '/record': (context) => const RecordingScreen(),
+      },
     );
   }
 }
